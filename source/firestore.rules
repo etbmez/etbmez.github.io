@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && me().active == true;
+    }
+    function admin() { return active() && me().role == 'admin'; }
+
+    match /users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow read: if admin();
+      allow create: if admin() && request.resource.data.role in ['admin', 'supervisor'];
+      // المدير لا يستطيع إيقاف حسابه أو تغيير دوره
+      allow update: if admin() && request.resource.data.role in ['admin', 'supervisor']
+        && (request.auth.uid != uid
+            || (request.resource.data.active == true && request.resource.data.role == 'admin'));
+    }
+    function owns(site) {
+      return active() && get(/databases/$(database)/documents/sites/$(site)).data.get('supervisorIds', []).hasAny([request.auth.uid]);
+    }
+    // العامل تابع حالياً لورشة يشرف عليها المستخدم
+    function ownsWorker(w) { return owns(get(/databases/$(database)/documents/workers/$(w)).data.siteId); }
+    // اليوم بتوقيت الجزائر (UTC+1) حسب ساعة الخادم
+    function today() { return (request.time + duration.value(1, 'h')).date(); }
+    function validRecord(id) {
+      let d = request.resource.data;
+      return id == d.date + '_' + d.siteId + '_' + d.workerId
+        && d.day == timestamp.date(int(d.date[0:4]), int(d.date[5:7]), int(d.date[8:10]))
+        && d.month == d.date[0:7]
+        && d.status in ['present', 'absent', 'late', 'half']
+        && d.by == request.auth.uid && d.at == request.time;
+    }
+    // مسؤول الورشة: ورشته النشطة، عمالها، واليوم الحالي فقط
+    function supervisorMay() {
+      let d = request.resource.data;
+      return owns(d.siteId) && d.day == today()
+        && get(/databases/$(database)/documents/sites/$(d.siteId)).data.status == 'active'
+        && get(/databases/$(database)/documents/workers/$(d.workerId)).data.siteId == d.siteId;
+    }
+
+    function dated(d) {
+      return d.day == timestamp.date(int(d.date[0:4]), int(d.date[5:7]), int(d.date[8:10]))
+        && d.month == d.date[0:7] && d.by == request.auth.uid && d.at == request.time;
+    }
+    function siteToday(d) {
+      return owns(d.siteId) && d.day == today()
+        && get(/databases/$(database)/documents/sites/$(d.siteId)).data.status == 'active';
+    }
+    function mayCreate(d) { return admin() ? d.day <= today() : siteToday(d); }
+    function mayUpdate(d) {
+      return d.siteId == resource.data.siteId && d.date == resource.data.date
+        && (admin() || (siteToday(d) && resource.data.by == request.auth.uid));
+    }
+    function mealPrice() {
+      return exists(/databases/$(database)/documents/settings/meal)
+        ? get(/databases/$(database)/documents/settings/meal).data.price : 250;
+    }
+    function validExpense(d) { return dated(d) && d.amount is number && d.amount > 0; }
+    function corrected() {
+      let d = request.resource.data;
+      return admin() && d.amount is number && d.amount > 0
+        && d.siteId == resource.data.siteId && d.by == resource.data.by
+        && d.day == timestamp.date(int(d.date[0:4]), int(d.date[5:7]), int(d.date[8:10]))
+        && d.month == d.date[0:7] && d.day <= today()
+        && d.editedBy == request.auth.uid && d.editedAt == request.time;
+    }
+    function validMeal(id, d) {
+      return dated(d) && id == d.date + '_' + d.siteId && d.count is int && d.count >= 0
+        && d.total == d.count * d.price;
+    }
+
+    match /expenses/{id} {
+      allow read: if admin() || owns(resource.data.siteId);
+      allow create: if validExpense(request.resource.data) && mayCreate(request.resource.data);
+      // مسؤول الورشة يسجّل فقط؛ التصحيح للمدير ويبقى اسم المسجِّل الأصلي
+      allow update: if corrected();
+    }
+    match /funds/{id} {
+      allow read: if admin() || owns(resource.data.siteId);
+      allow create: if admin() && validExpense(request.resource.data) && request.resource.data.day <= today();
+      allow update: if corrected();
+    }
+    match /receipts/{id} {
+      allow read: if admin() || owns(resource.data.siteId);
+      allow create: if request.resource.data.by == request.auth.uid && mayCreate(request.resource.data);
+      allow update: if admin();
+    }
+    match /meals/{id} {
+      allow get: if active() && (resource == null || admin() || owns(resource.data.siteId));
+      allow list: if admin() || owns(resource.data.siteId);
+      allow create: if validMeal(id, request.resource.data) && request.resource.data.price == mealPrice()
+        && mayCreate(request.resource.data);
+      allow update: if validMeal(id, request.resource.data) && request.resource.data.price == resource.data.price
+        && mayUpdate(request.resource.data);
+    }
+    match /settings/{id} {
+      allow read: if active();
+      allow create, update: if admin();
+    }
+    match /workers/{id} {
+      allow read: if admin() || owns(resource.data.siteId);
+      allow create, update: if admin();
+    }
+    match /wages/{id} {
+      allow read, create, update: if admin();
+      allow get: if ownsWorker(id);
+    }
+    match /advances/{id} {
+      allow read, create, update: if admin();
+      allow read: if owns(resource.data.siteId);
+      allow read: if ownsWorker(resource.data.workerId);
+      // مسؤول الورشة: تسبيق جديد فقط، لعامل من ورشته، بتاريخ اليوم، ويُخصم من الخزينة
+      allow create: if dated(request.resource.data) && siteToday(request.resource.data)
+        && request.resource.data.amount is number && request.resource.data.amount > 0
+        && request.resource.data.fromCash == true && request.resource.data.cancelled == false
+        && get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.siteId == request.resource.data.siteId;
+    }
+    match /transfers/{id} { allow read, create: if admin(); }
+    match /attendance/{id} {
+      allow read: if admin() || owns(resource.data.siteId);
+      allow read: if ownsWorker(resource.data.workerId);
+      allow create: if validRecord(id) && (admin() ? request.resource.data.day <= today() : supervisorMay());
+      allow update: if validRecord(id) && (admin() ? request.resource.data.day <= today()
+        : supervisorMay() && resource.data.day == today() && resource.data.by == request.auth.uid);
+    }
+    match /sites/{id} {
+      allow read: if admin() || (active() && request.auth.uid in resource.data.supervisorIds);
+      allow create, update: if admin();
+    }
+    match /logs/{id} {
+      allow read: if admin();
+      allow create: if active() && request.resource.data.by == request.auth.uid
+        && request.resource.data.at == request.time;
+    }
+    // كل ما لم يُذكر ممنوع، ولا يمكن حذف أي شيء
+  }
+}
