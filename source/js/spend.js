@@ -146,12 +146,31 @@ export const spend = (() => {
     `<p><a class="btn" href="#/users">${icon('users')}المستخدمون والصلاحيات</a></p><br><div class="cols">
     <form class="card" id="priceForm">${field('سعر الوجبة (دج)', 'price', price, 'type="number" min="1" step="1" required')}<p>التسجيلات السابقة تحتفظ بسعرها.</p><br><button class="btn block">حفظ السعر</button></form>
     <form class="card" id="lateForm">${select('أجرة اليوم المتأخر', 'factor', [['1', 'كاملة (دون خصم)'], ['0.75', 'ثلاثة أرباع'], ['0.5', 'نصف']].map(([v, l]) => opt(v, l, String(late.at(-1)?.factor ?? 1))).join(''))}<p>تُطبَّق من اليوم فصاعداً.</p><br><button class="btn block">حفظ القاعدة</button></form>
-    <form class="card" id="typeForm">${field('نوع مصروف جديد', 'type', '', 'required maxlength="40"')}<p>${types().map(esc).join(' · ')}</p><br><button class="btn block">إضافة النوع</button></form></div>`;
+    <form class="card" id="typeForm">${field('نوع مصروف جديد', 'type', '', 'required maxlength="40"')}<p>${types().map(esc).join(' · ')}</p><br><button class="btn block">إضافة النوع</button></form>
+    <div class="card"><h2>النسخة الاحتياطية</h2><p>ملف فيه كل البيانات وصور الفواتير. احفظه في مكان خاص ولا ترسله لأحد.</p><br>
+    <button type="button" class="btn block" data-act="backup">تنزيل نسخة احتياطية</button></div></div>`;
+
+  const BACKUP = ['users', 'sites', 'workers', 'wages', 'transfers', 'attendance', 'expenses', 'receipts', 'meals', 'advances', 'funds', 'settings', 'logs'];
+  async function backup(button) {
+    if (!navigator.onLine) return toast('لا يوجد اتصال بالإنترنت');
+    button.disabled = true; toast('جارٍ تجهيز النسخة…');
+    try {
+      const data = await fb.readAll(BACKUP);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'ETB.MEZ', date: new Date().toISOString(), data })], { type: 'application/json' }));
+      link.download = `etb-mez-backup-${today()}.json`;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      toast('تم تجهيز النسخة، احفظ الملف');
+    } catch (e) { fail(e); }
+    button.disabled = false;
+  }
 
   /* ---------- الأحداث ---------- */
   function click(t) {
     const { act, id } = t.dataset;
-    if (act === 'receipt') showReceipt(id).catch(fail);
+    if (act === 'backup') backup(t);
+    else if (act === 'receipt') showReceipt(id).catch(fail);
     else if (act === 'newExpense' || act === 'editExpense') { ui.edit = 'expense'; ui.id = id ?? ''; ui.record = null; ui.back = false; draw(true); }
     else if (act === 'cancelSpend') { ui.edit = null; finish(); }
   }

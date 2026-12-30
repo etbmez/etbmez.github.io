@@ -1,7 +1,7 @@
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail,
   createUserWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
-import { getFirestore, doc, getDoc, collection, query, where, onSnapshot, writeBatch,
+import { getFirestore, doc, getDoc, collection, query, where, onSnapshot, writeBatch, getDocsFromServer,
   serverTimestamp, Timestamp, orderBy, limit } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
 const config = {
@@ -52,6 +52,12 @@ export const setActive = (u, active) => logged(doc(db, 'users', u.id), { active 
   active ? 'تفعيل مستخدم' : 'إيقاف مستخدم', { active: u.active });
 export const watchWhere = (name, filters, cb, fail) => onSnapshot(query(collection(db, name), ...filters.map(([f, v]) => where(f, '==', v))), s => cb(rows(s)), fail);
 export const watchDoc = (name, id, cb, fail) => onSnapshot(doc(db, name, id), s => cb(s.exists() ? [{ id, ...s.data() }] : []), fail);
+// قراءة كل البيانات من الخادم للنسخة الاحتياطية (للمدير فقط حسب القواعد)
+export async function readAll(names) {
+  const out = {};
+  for (const n of names) out[n] = rows(await getDocsFromServer(collection(db, n)));
+  return out;
+}
 export const newId = name => doc(collection(db, name)).id;
 // writes: [{ path: [collection, id], data, before }] ، وكل تعديل إداري يُضاف إلى السجل
 export function save(writes, action) {
