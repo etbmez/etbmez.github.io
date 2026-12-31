@@ -7,14 +7,14 @@ import { spend } from './spend.js';
 import { office } from './admin.js';
 import { treasury } from './treasury.js';
 
-const NAV = [['home', 'اختيار الورشة', 'site'], ['dashboard', 'لوحة التحكم', 'home'], ['sites', 'الورشات', 'site'], ['workers', 'العمال', 'users'],
+const NAV = [['home', 'اختيار الورشة', 'site'], ['main', 'رئيسية الورشة', 'home'], ['dashboard', 'لوحة التحكم', 'home'], ['sites', 'الورشات', 'site'], ['workers', 'العمال', 'users'],
   ['attendance', 'الحضور', 'check'], ['expenses', 'المصاريف', 'money'], ['meals', 'وجبات العمال', 'meal'],
   ['cash', 'الخزينة المالية', 'safe'],
   ['payroll', 'الأجور والتسبيقات', 'wallet'], ['reports', 'التقارير', 'chart'], ['log', 'سجل العمليات', 'log'], ['settings', 'الإعدادات', 'gear']];
-const TABS = [['dashboard', 'الرئيسية', 'home'], ['attendance', 'الحضور', 'check'], ['expenses', 'المصاريف', 'money'], ['meals', 'الوجبات', 'meal'], ['cash', 'الخزينة', 'safe']];
+const TABS = [['main', 'الرئيسية', 'home'], ['attendance', 'الحضور', 'check'], ['expenses', 'المصاريف', 'money'], ['cash', 'الخزينة', 'safe']];
 const $ = id => document.getElementById(id);
 
-const SUPERVISOR = ['home', 'payroll', 'sites', 'workers', 'attendance', 'expenses', 'meals', 'cash'];
+const SUPERVISOR = ['main', 'home', 'payroll', 'sites', 'workers', 'attendance', 'expenses', 'meals', 'cash'];
 let me = null, users = [], stops = [], chosen = null; // null: لم يُختر بعد، '' : كل الورشات (المدير)
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const allowed = k => me && (me.role === 'admin' || SUPERVISOR.includes(k));
@@ -23,8 +23,35 @@ function nav() {
   $('side').innerHTML = `<img class="brand" src="assets/logo-white.png" alt="ETB.MEZ">` + NAV.filter(([k]) => allowed(k)).map(([k, t, i]) =>
     `<a class="item" data-k="${k}" href="#/${k}">${icon(i)}${t}</a>` + (k === 'sites'
       ? `<div class="sub">${sites.map(s => `<a href="#/sites/${s.id}">${esc(s.name)}</a>`).join('') || 'لا توجد ورشات بعد'}</div>` : '')).join('');
-  $('tabs').innerHTML = TABS.filter(([k]) => allowed(k)).map(([k, t, i]) => `<a data-k="${k}" href="#/${k}">${icon(i)}${t}</a>`).join('');
+  $('tabs').innerHTML = TABS.filter(([k]) => allowed(k)).map(([k, t, i]) => `<a data-k="${k}" href="#/${k}">${icon(i)}${t}</a>`).join('') + `<button type="button" data-more>${icon('more')}المزيد</button>`;
   mark();
+}
+function theme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').innerHTML = icon(dark ? 'sun' : 'moon');
+}
+let saved = '';
+try { saved = localStorage.getItem('theme'); } catch {}
+theme(saved === 'dark');
+$('theme').onclick = () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  theme(dark);
+  try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch {}
+};
+function siteHome() {
+  if (!chosen) return me.role === 'admin' ? office.dashboardView() : homeView();
+  const site = sites.find(s => s.id === chosen), t = treasury.overview(chosen), day = manage.dayCount(chosen);
+  const n = v => Number(v).toLocaleString('en-US');
+  const date = new Intl.DateTimeFormat('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Algiers' }).format(new Date());
+  const open = me.role === 'admin' || site.status === 'active';
+  return `<div class="head"><div><h1>مرحباً ${esc(me.name)}</h1><p>${date} · ${esc(site.name)}</p></div></div>` +
+    (t ? `<a class="hero${t.balance < 0 ? ' minus' : ''}" href="#/cash" style="display:block"><small>رصيد الخزينة</small><b class="big"><bdi dir="ltr">${n(t.balance)}</bdi> دج</b>
+      <div class="split"><span>المستلم <b><bdi dir="ltr">+${n(t.received)}</bdi></b></span><span>المصاريف <b><bdi dir="ltr">-${n(t.spent)}</bdi></b></span></div></a>` : '<div class="hero"><small>رصيد الخزينة</small><b class="big">…</b></div>') +
+    `<div class="quick">${open ? `<button type="button" data-act="cashExpense">${icon('money')}مصروف</button>` : ''}<a href="#/attendance">${icon('check')}حضور</a>
+      <a href="#/meals">${icon('meal')}وجبات</a>${open ? `<button type="button" data-quick="advance">${icon('wallet')}تسبيق</button>` : ''}</div>
+    <div class="dash2"><a class="card" href="#/attendance" style="display:block;align-self:start;margin-bottom:14px"><div class="row" style="margin:0"><b>الحضور اليوم</b><b><bdi dir="ltr">${day.present} / ${day.total}</bdi></b></div>
+      <div class="bar"><i style="width:${day.total ? Math.round(day.present / day.total * 100) : 0}%"></i></div></a>
+    <div><h2>آخر العمليات</h2>${t ? t.recent || '<div class="card empty"><strong>لا توجد عمليات بعد</strong></div>' : ''}</div></div>`;
 }
 const current = () => {
   if (chosen === null) return 'home';
@@ -68,7 +95,7 @@ function pick(id) {
   chosen = id;
   [manage, spend, treasury, office].forEach(m => m.pick(id));
   chip();
-  const target = id ? '#/attendance' : '#/dashboard';
+  const target = id ? '#/main' : '#/dashboard';
   if (location.hash === target) route(); else location.hash = target;
 }
 
@@ -80,7 +107,7 @@ function draw(force) {
   if (!force && (manage.editing() || spend.editing() || office.editing() || treasury.editing() || document.activeElement?.closest('#view form') || page === 'users' || document.activeElement?.matches('#view input'))) return;
   const views = { sites: () => manage.sitesView(location.hash.split('/')[2]), workers: manage.workersView, attendance: manage.attendanceView,
     expenses: spend.expensesView, meals: spend.mealsView, settings: spend.settingsView,
-    dashboard: office.dashboardView, payroll: () => office.payrollView(location.hash.split('/')[2]), reports: office.reportsView, log: office.logView, cash: treasury.view, home: homeView };
+    dashboard: office.dashboardView, payroll: () => office.payrollView(location.hash.split('/')[2]), reports: office.reportsView, log: office.logView, cash: treasury.view, home: homeView, main: siteHome };
   $('view').innerHTML = (views[page] ?? pages[page])();
   if (page === 'users') showUsers();
   mark();
@@ -114,6 +141,8 @@ document.addEventListener('click', async e => {
   treasury.click(t);
   if (t.dataset.pick !== undefined) pick(t.dataset.pick);
   if (t.dataset.home !== undefined) location.hash = '#/home';
+  if (t.dataset.more !== undefined) drawer(true);
+  if (t.dataset.quick === 'advance') office.newAdvance();
   if (t.dataset.remove) {
     const u = users.find(x => x.id === t.dataset.remove);
     if (u && confirm(`حذف حساب «${u.name}»؟ لن يستطيع الدخول بعد الآن.`)) {
@@ -183,7 +212,7 @@ fb.watchAuth(async user => {
   me = profile;
   history.replaceState(null, '', '#/home');
   document.body.classList.remove('out');
-  $('user').textContent = `${me.name || 'حسابي'} · خروج`;
+  $('user').innerHTML = `<span class="uname">${esc(me.name || 'حسابي')} · </span>خروج`;
   const fail = err => toast(explain(err));
   manage.start(me, { toast, draw });
   spend.start(me, { toast, draw, sites: () => sites });

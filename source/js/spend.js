@@ -78,10 +78,9 @@ export const spend = (() => {
     const list = inRange().filter(r => !r.cancelled && (!ui.type || r.type === ui.type)).sort((a, b) => b.date.localeCompare(a.date));
     const live = rows.filter(r => !r.cancelled);
     return head('المصاريف', 'المصاريف اليومية مع صور الفواتير', ['newExpense', 'مصروف جديد']) +
-      filters(select('النوع', 'type', opt('', 'كل الأنواع', ui.type) + types().map(t => opt(t, t, ui.type)).join(''))) +
-      chips([['مجموع المعروض', money(sum(list.filter(r => !r.cancelled), 'amount'))],
-        ['مجموع الشهر', money(sum(live.filter(r => r.month === ui.date.slice(0, 7)), 'amount'))]]) +
-      (list.map(r => `<div class="card att${r.cancelled ? ' off' : ''}"><div class="row"><b>${esc(r.type)}</b><b>${money(r.amount)}</b></div>
+      `<div class="hero"><small>مصاريف هذا الشهر</small><b class="big">${money(sum(live.filter(r => r.month === ui.date.slice(0, 7)), 'amount'))}</b><div class="split"><span>المعروض</span><b>${money(sum(list, 'amount'))}</b></div></div>` +
+      filters('') + `<div class="pills">${['', ...types()].map(t => `<button type="button" class="${(ui.type ?? '') === t ? 'on' : ''}" data-act="type" data-v="${esc(t)}">${t ? esc(t) : 'الكل'}</button>`).join('')}</div>` +
+      (list.map(r => `<div class="card att${r.cancelled ? ' off' : ''}"><div class="row"><div class="who"><span class="mini">${icon('money')}</span><b>${esc(r.type)}</b></div><b>${money(r.amount)}</b></div>
         <p>${esc(r.desc)}</p><small>${who(r)}${r.cancelled ? ' · ملغى' : ''}</small>
         ${r.hasReceipt ? `<button type="button" class="link" data-act="receipt" data-id="${r.id}">عرض الفاتورة</button>` : ''}
         ${admin() ? `<button type="button" class="link" data-act="editExpense" data-id="${r.id}">تعديل</button>` : ''}</div>`).join('') || empty('لا توجد مصاريف'));
@@ -133,8 +132,10 @@ export const spend = (() => {
     const old = rows.find(r => r.id === `${day}_${site}`);
     const form = !open.length ? '' : old && !mayEdit(old) ? empty('وجبات هذا اليوم سُجّلت ولا يمكنك تعديلها') :
       `<form class="card" id="mealForm"><h2>وجبات يوم ${day}</h2>${select('الورشة', 'siteId', open.map(s => opt(s.id, s.name, site)).join(''))}
-      ${field('عدد الوجبات', 'count', old?.count, `type="number" min="0" step="1" inputmode="numeric" data-price="${old?.price ?? price}" required`)}
-      <p>سعر الوجبة: ${money(old?.price ?? price)} · المجموع: <b id="mealTotal">${money((old?.count ?? 0) * (old?.price ?? price))}</b></p><br>
+      <p>عدد الوجبات</p><div class="stepper"><button type="button" class="plus" data-act="step" data-v="1" aria-label="زيادة">+</button>
+      <input name="count" value="${esc(ui.count?.[`${day}_${site}`] ?? old?.count)}" type="number" min="0" step="1" inputmode="numeric" data-key="${day}_${esc(site)}" data-price="${old?.price ?? price}" aria-label="عدد الوجبات" required>
+      <button type="button" data-act="step" data-v="-1" aria-label="إنقاص">−</button></div>
+      <p>سعر الوجبة: ${money(old?.price ?? price)} · المجموع: <b id="mealTotal">${money((ui.count?.[`${day}_${site}`] ?? old?.count ?? 0) * (old?.price ?? price))}</b></p><br>
       <button class="btn block">${old ? 'تحديث' : 'حفظ'}</button></form><br>`;
     return head('وجبات العمال', `سعر الوجبة الحالي: ${money(price)}`) + filters('') + form +
       chips([['عدد الوجبات', sum(list, 'count')], ['التكلفة الإجمالية', money(sum(list, 'total'))]]) +
@@ -169,7 +170,13 @@ export const spend = (() => {
   /* ---------- الأحداث ---------- */
   function click(t) {
     const { act, id } = t.dataset;
-    if (act === 'backup') backup(t);
+    if (act === 'step') {
+      const input = t.closest('form').elements.count;
+      input.value = Math.max(0, Number(input.value) + Number(t.dataset.v));
+      change(input);
+    }
+    else if (act === 'type') { ui.type = t.dataset.v; draw(true); }
+    else if (act === 'backup') backup(t);
     else if (act === 'receipt') showReceipt(id).catch(fail);
     else if (act === 'newExpense' || act === 'editExpense') { ui.edit = 'expense'; ui.id = id ?? ''; ui.record = null; ui.back = false; draw(true); }
     else if (act === 'cancelSpend') { ui.edit = null; finish(); }
@@ -177,7 +184,10 @@ export const spend = (() => {
   const finish = () => { if (ui.back) { ui.back = false; location.hash = '#/cash'; } else draw(true); };
   function change(el) {
     const form = el.closest('form');
-    if (el.name === 'count') return void (document.getElementById('mealTotal').textContent = money(el.value * el.dataset.price));
+    if (el.name === 'count') {
+      (ui.count ||= {})[el.dataset.key] = el.value;
+      return void (document.getElementById('mealTotal').textContent = money(el.value * el.dataset.price));
+    }
     if (form?.id === 'mealForm' && el.name === 'siteId') { ui.site = el.value; draw(true); }
     else if (!form && ['site', 'period', 'date', 'type'].includes(el.name) && (el.name !== 'date' || el.value)) { ui[el.name] = el.value; draw(true); }
   }
@@ -208,6 +218,7 @@ export const spend = (() => {
       const unit = old?.price ?? price, count = Number(d.count);
       await fb.save([{ path: ['meals', id], data: { ...dated(date), siteId: d.siteId, count, price: unit, total: count * unit },
         before: old ? { count: old.count, total: old.total } : null }], old ? 'تعديل وجبات' : 'تسجيل وجبات', admin());
+      delete ui.count?.[id];
     }
     if (form.id === 'priceForm') await fb.save([{ path: ['settings', 'meal'], data: { price: Number(d.price) }, before: { price } }], 'تغيير سعر الوجبة', true);
     if (form.id === 'lateForm') await fb.save([{ path: ['settings', 'late'], data: { history: [...late, { from: late.length ? today() : '2000-01-01', factor: Number(d.factor) }] } }], 'تغيير قاعدة التأخر');

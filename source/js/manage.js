@@ -44,6 +44,7 @@ export const manage = (() => {
   }
   function stop() {
     [...stops, ...workerStops, attStop].forEach(s => s?.());
+    dayStop?.(); dayStop = null; dayKey = ''; dayRows = [];
     stops = []; workerStops = []; attStop = null; attKey = ''; ui = {};
     sites = []; users = []; workers = []; wages = []; transfers = []; records = []; todays = []; me = null;
   }
@@ -79,8 +80,8 @@ export const manage = (() => {
   }
 
   /* ---------- العمال ---------- */
-  const workerRow = w => `<div class="card row"><div><b>${esc(w.name)}</b><small>${esc(siteName(w.siteId))}${w.active ? '' : ' · غير نشط'}${
-    admin() && wageOf(w.id) != null ? ` · ${wageOf(w.id)} دج/يوم` : ''}${w.phone ? ` · ${esc(w.phone)}` : ''}</small></div>${
+  const workerRow = w => `<div class="card row"><div class="who"><span class="av">${esc(w.name.trim()[0] ?? '')}</span><div><b>${esc(w.name)}</b><small>${esc(siteName(w.siteId))}${w.active ? '' : ' · غير نشط'}${
+    admin() && wageOf(w.id) != null ? ` · ${wageOf(w.id)} دج/يوم` : ''}${w.phone ? ` · ${esc(w.phone)}` : ''}</small></div></div>${
     admin() ? `<button class="btn" data-act="editWorker" data-id="${w.id}">تعديل</button>` : ''}</div>`;
   const found = () => live().filter(w => (!ui.filter || w.siteId === ui.filter) && w.name.includes(ui.search ?? ''))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(workerRow).join('') || empty('لا يوجد عمال');
@@ -138,7 +139,7 @@ export const manage = (() => {
         const r = day.find(x => x.workerId === w.id);
         const mayEdit = open && (admin() || !r || r.by === me.id);
         const time = r?.at?.toDate ? r.at.toDate().toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Algiers' }) : '';
-        return `<div class="card att"><b>${esc(w.name)}</b><div class="seg">${Object.entries(STATUS).map(([k, v]) =>
+        return `<div class="card att"><div class="who"><span class="av">${esc(w.name.trim()[0] ?? '')}</span><b>${esc(w.name)}</b></div><div class="seg">${Object.entries(STATUS).map(([k, v]) =>
           `<button type="button" class="${r?.status === k ? 'on ' + k : ''}" data-act="mark" data-id="${w.id}" data-v="${k}" aria-pressed="${r?.status === k}" ${mayEdit ? '' : 'disabled'}>${v}</button>`).join('')}</div>
           ${r ? `<small>${time} · ${esc(r.byName)}${r.note ? ` · ${esc(r.note)}` : ''} ${mayEdit ? `<button type="button" class="link" data-act="note" data-id="${w.id}">ملاحظة</button>` : ''}</small>` : ''}</div>`;
       }).join('') || empty('لا يوجد عمال في هذه الورشة');
@@ -148,6 +149,17 @@ export const manage = (() => {
       <p class="tabline"><button class="btn" data-act="month">${ui.month ? 'عرض اليوم' : 'تقرير الشهر'}</button>
       ${!ui.month && open && rows.some(w => !day.some(r => r.workerId === w.id)) ? '<button class="btn" data-act="all">الباقون حاضرون</button>' : ''}</p>` +
       (ui.month ? '' : chips(Object.entries(STATUS).map(([k, v]) => [v, count(k)]))) + body;
+  }
+  let dayStop = null, dayKey = '', dayRows = [];
+  // حضور اليوم لورشة واحدة (للصفحة الرئيسية)
+  function dayCount(site) {
+    const key = site + today();
+    if (key !== dayKey) {
+      dayStop?.(); dayKey = key; dayRows = [];
+      dayStop = fb.watchWhere('attendance', [['siteId', site], ['date', today()]], l => { dayRows = l; draw(); }, fail);
+    }
+    return { present: dayRows.filter(r => r.status !== 'absent').length,
+      total: Math.max(dayRows.length, live().filter(w => w.siteId === site && w.active).length) };
   }
   function record(workerId, patch) {
     const id = `${ui.date}_${ui.site}_${workerId}`;
@@ -225,5 +237,5 @@ export const manage = (() => {
   const leave = () => { ui.edit = null; };
   const pick = id => { ui.site = ui.filter = id; };
 
-  return { data, start, stop, setSites, setUsers, sitesView, workersView, attendanceView, click, change, submit, summary, editing, leave, pick };
+  return { data, start, stop, setSites, setUsers, sitesView, workersView, attendanceView, click, change, submit, summary, editing, leave, pick, dayCount };
 })();

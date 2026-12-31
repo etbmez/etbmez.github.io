@@ -54,7 +54,7 @@ export const treasury = (() => {
     const cats = [...new Set(list.filter(r => r.kind === 'out').map(r => r.type))];
     const mayAdd = admin() || site.status === 'active';
     return `<div class="head"><div><h1>الخزينة المالية</h1><p>${esc(site.name)}</p></div></div><div class="filters">${picker}</div>
-      <div class="balance${balance < 0 ? ' minus' : ''}"><small>الرصيد المتبقي</small><b>${money(balance)}</b></div>
+      <div class="hero${balance < 0 ? ' minus' : ''}" style="text-align:center"><small>الرصيد المتبقي</small><b class="big">${money(balance)}</b></div>
       <div class="chips"><div class="chip"><b class="in">${money(total(list, 'in'))}</b>إجمالي المستلم</div><div class="chip"><b class="out">${money(total(list, 'out'))}</b>إجمالي المصاريف</div></div>
       <p class="tabline">${admin() ? `<button class="btn" data-act="fund">${icon('plus')}إرسال أموال</button>` : ''}
         ${mayAdd ? `<button class="btn" data-act="cashExpense">${icon('plus')}تسجيل مصروف</button>` : ''}
@@ -63,9 +63,18 @@ export const treasury = (() => {
         ${select('تصنيف المصروف', 'cashCat', opt('', 'كل التصنيفات', ui.cat) + cats.map(c => opt(c, c, ui.cat)).join(''))}</div>
       ${shown.map(row).join('') || empty('لا توجد عمليات')}`;
   }
+  // ملخص الورشة للصفحة الرئيسية
+  function overview(id) {
+    ui.site = id; ui.history = '';
+    subscribe();
+    if (!funds || !spent || !given) return null;
+    const list = all();
+    const recent = list.slice(-3).reverse().map(r => `<a class="card row" href="#/cash"><div class="who"><span class="mini">${icon({ funds: 'safe', expenses: 'money', advances: 'wallet' }[r.col])}</span><div><b>${esc(r.title)}</b><small>${esc(r.desc || r.notes || r.date)}</small></div></div>${signed(r)}</a>`).join('');
+    return { balance: total(list, 'in') - total(list, 'out'), received: total(list, 'in'), spent: total(list, 'out'), recent };
+  }
   function row(r) {
     const path = `${r.col}/${r.id}`;
-    return `<div class="card att op ${r.kind}${r.cancelled ? ' off' : ''}"><div class="row"><b>${esc(r.title)}</b>${signed(r)}</div>
+    return `<div class="card att op ${r.kind}${r.cancelled ? ' off' : ''}"><div class="row"><div class="who"><span class="mini">${icon({ funds: 'safe', expenses: 'money', advances: 'wallet' }[r.col])}</span><b>${esc(r.title)}</b></div>${signed(r)}</div>
       ${r.kind === 'out' ? `<p>${esc(r.desc)}</p>` : r.notes ? `<p>${esc(r.notes)}</p>` : ''}
       <small>${r.date} · ${esc(r.byName)}${r.cancelled ? ' · ملغى' : ''}${r.editedByName ? ` · عدّلها ${esc(r.editedByName)} ${when(r.editedAt)}` : ''}</small>
       ${r.hasReceipt ? button('receipt', 'عرض الفاتورة', r.id) : ''}
@@ -140,5 +149,5 @@ export const treasury = (() => {
   const leave = () => { ui.edit = false; ui.statement = false; };
   const pick = id => { ui.site = id; };
 
-  return { start, stop, view, click, change, submit, editing, leave, pick };
+  return { start, stop, view, click, change, submit, editing, leave, pick, overview };
 })();

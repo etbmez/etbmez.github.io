@@ -80,7 +80,7 @@ export const office = (() => {
   const mayAdvance = () => boss() || sites().find(s => s.id === ui.paySite)?.status === 'active';
   function payrollView(workerId) {
     ui.month ||= today().slice(0, 7);
-    if (pending) { ui.edit = 'advance'; ui.id = pending.id; ui.record = pending; ui.back = true; pending = null; }
+    if (pending) { ui.edit = 'advance'; ui.id = pending.id ?? ''; ui.record = pending.id ? pending : null; ui.back = !!pending.id; pending = null; }
     if (!boss() && !sites().some(s => s.id === ui.paySite)) ui.paySite = sites()[0]?.id ?? '';
     lateHistory();
     if (ui.edit === 'advance') return advanceForm();
@@ -97,9 +97,9 @@ export const office = (() => {
     const top = head('الأجور والتسبيقات', 'المستحقات الشهرية وترحيل التسبيقات', mayAdvance() && ['newAdvance', 'تسبيق جديد']) +
       `<div class="filters">${select('الورشة', 'paySite', siteOptions(ui.paySite, boss()))}${field('الشهر', 'month', ui.month, 'type="month"')}</div>`;
     if (waiting) return top + empty('جارٍ التحميل…');
-    return top + chips([...(boss() ? [[ui.paySite ? 'أجور الورشة' : 'مجموع الأجور', money(Math.round(earned))]] : []),
-      ['صافي مستحقات العمال', money(sum(list, x => x.s.net))], ['تسبيقات متبقية', money(sum(list, x => x.s.remaining))]]) +
-      (list.map(({ w, s }) => `<a class="card row" href="#/payroll/${w.id}"><div><b>${esc(w.name)}${w.deleted ? ' (محذوف)' : ''}</b><small>مستحق ${money(s.earned)} · خصم ${money(s.deducted)}${s.remaining ? ` · متبقٍّ ${money(s.remaining)}` : ''}</small></div><span class="pill">${money(s.net)}</span></a>`).join('') || empty('لا يوجد عمال'));
+    return top + `<div class="hero"><small>صافي مستحقات العمال</small><b class="big">${money(sum(list, x => x.s.net))}</b></div>` +
+      chips([...(boss() ? [[ui.paySite ? 'أجور الورشة' : 'مجموع الأجور', money(Math.round(earned))]] : []), ['تسبيقات متبقية', money(sum(list, x => x.s.remaining))]]) +
+      (list.map(({ w, s }) => `<a class="card row" href="#/payroll/${w.id}"><div class="who"><span class="av">${esc(w.name.trim()[0] ?? '')}</span><div><b>${esc(w.name)}${w.deleted ? ' (محذوف)' : ''}</b><small>مستحق ${money(s.earned)} · خصم ${money(s.deducted)}${s.remaining ? ` · متبقٍّ ${money(s.remaining)}` : ''}</small></div></div><span class="pill">${money(s.net)}</span></a>`).join('') || empty('لا يوجد عمال'));
   }
   function statementView(id) {
     const w = data().workers.find(x => x.id === id);
@@ -130,6 +130,7 @@ export const office = (() => {
   }
   const finish = () => { ui.edit = null; if (ui.back) { ui.back = false; location.hash = '#/cash'; } else ctx.draw(true); };
   const openAdvance = record => { pending = record; location.hash = '#/payroll'; };
+  const newAdvance = () => openAdvance({});
 
   /* ---------- التقارير: كل ورشة مستقلة ---------- */
   const REPORTS = { daily: 'الحضور اليومي', monthly: 'الحضور الشهري', absence: 'الغياب والتأخر', expenses: 'المصاريف', meals: 'وجبات العمال', wages: 'أجور العمال', advances: 'التسبيقات' };
@@ -222,5 +223,5 @@ export const office = (() => {
   const leave = () => { ui.edit = null; };
   const pick = id => { ui.paySite = ui.dashSite = ui.repSite = id; };
 
-  return { start, stop, dashboardView, payrollView, reportsView, logView, click, change, submit, editing, leave, pick, openAdvance };
+  return { start, stop, dashboardView, payrollView, reportsView, logView, click, change, submit, editing, leave, pick, openAdvance, newAdvance };
 })();

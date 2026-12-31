@@ -34,6 +34,7 @@ export const pages = {
     tiles([['check', 'الحضور اليومي'], ['check', 'الحضور الشهري'], ['users', 'الغياب والتأخر'], ['money', 'المصاريف'], ['meal', 'وجبات العمال'], ['wallet', 'أجور العمال'], ['wallet', 'التسبيقات'], ['users', 'كشف حساب عامل']], 6),
   home: () => '',
   cash: () => '',
+  main: () => '',
   log: () => head('سجل العمليات', 'من فعل ماذا ومتى') + filters(date()) + empty('log', 'السجل فارغ', 'تُسجَّل كل العمليات هنا ولا تُمحى'),
   settings: () => head('الإعدادات', 'خاصة بمدير الإدارة') +
     `<p><a class="btn" href="#/users">${icon('users')}المستخدمون والصلاحيات</a></p><br>` + tiles([['meal', 'سعر الوجبة'], ['money', 'أنواع المصاريف'], ['check', 'قاعدة احتساب التأخر']], 2),
@@ -44,7 +45,7 @@ export const pages = {
     <label class="field">كلمة المرور (8 أحرف على الأقل)<input name="password" type="password" minlength="8" required dir="ltr" autocomplete="new-password"></label>
     <label class="field">الدور<select name="role"><option value="supervisor">مسؤول ورشة</option><option value="admin">مدير الإدارة</option></select></label>
     <button class="btn block">إنشاء الحساب</button></form><div id="userList"></div></div>`,
-  login: () => `<form class="card login" id="loginForm"><img src="assets/logo.png" alt="ETB.MEZ"><h1>تسجيل الدخول</h1><br>
+  login: () => `<img class="login-logo" src="assets/logo-white.png" alt="ETB.MEZ"><form class="card login" id="loginForm"><h1>أهلاً بك</h1><p>سجّل الدخول لمتابعة ورشاتك</p><br>
     <label class="field">البريد الإلكتروني<input name="email" type="email" required autocomplete="email" dir="ltr"></label>
     <label class="field">كلمة المرور<input name="password" type="password" required autocomplete="current-password" dir="ltr"></label>
     <p class="error" id="error" role="alert"></p>
