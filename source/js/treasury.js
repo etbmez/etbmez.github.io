@@ -102,7 +102,7 @@ export const treasury = (() => {
       <p>الرصيد الافتتاحي: <b>${money(opening)}</b></p>
       <div class="card scroll"><table><tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th><th>الرصيد</th></tr>${lines || '<tr><td colspan="4">لا توجد عمليات</td></tr>'}</table></div>
       <p>المستلم: <b class="in">${money(total(rows, 'in'))}</b> · المصاريف: <b class="out">${money(total(rows, 'out'))}</b></p>
-      <p>الرصيد الختامي: <b>${money(balance)}</b></p></div><br><button type="button" class="btn noprint" data-act="print">طباعة / حفظ PDF</button>`;
+      <p>الرصيد الختامي: <b>${money(balance)}</b></p><div class="sign"><p>حُرّر في: ${today()}</p><div><span>توقيع مسؤول الورشة</span><span>توقيع وختم الإدارة</span></div></div></div><br><button type="button" class="btn noprint" data-act="print">طباعة / حفظ PDF</button>`;
   }
   function fundForm(site) {
     const r = funds?.find(x => x.id === ui.id) ?? { date: today(), source: 'الإدارة' };

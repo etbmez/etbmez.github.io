@@ -114,8 +114,8 @@ export const office = (() => {
         ['الشهر', ui.month], ['الأجرة اليومية', money(rate)], ['أيام الحضور', s.present], ['أنصاف الأيام', s.half], ['أيام الغياب', s.absent], ['أيام التأخر', s.late],
         ['مجموع الأجور المستحقة', money(s.earned)], ['تسبيقات الشهر', money(s.fresh)], ['تسبيقات مرحّلة من قبل', money(s.carried)],
         ['المبلغ المخصوم', money(s.deducted)], ['صافي المستحقات', `<b>${money(s.net)}</b>`], ['متبقٍّ من التسبيقات (يُرحّل)', money(s.remaining)]])}
-      ${advances.length ? `<h2>تسبيقات الشهر</h2>${table(['التاريخ', 'المبلغ', 'ملاحظات', 'سجّلها', ''], advances.map(a => [a.date, money(a.amount), esc(a.note), esc(a.byName),
-        boss() ? `<button type="button" class="link noprint" data-act="editAdvance" data-id="${a.id}">تعديل</button>` : '']))}` : ''}</div><br>${printButton}`;
+      ${advances.length ? `<h2>تسبيقات الشهر</h2><div class="adv">${table(['التاريخ', 'المبلغ', 'ملاحظات', 'سجّلها', ''], advances.map(a => [a.date, money(a.amount), esc(a.note), esc(a.byName),
+        boss() ? `<button type="button" class="link noprint" data-act="editAdvance" data-id="${a.id}">تعديل</button>` : '']))}</div>` : ''}<div class="sign"><p>حُرّر في: ${today()}</p><div><span>توقيع العامل</span><span>توقيع وختم الإدارة</span></div></div></div><br>${printButton}`;
   }
   function advanceForm() {
     const a = (ui.id && ui.record) || { date: today(), workerId: location.hash.split('/')[2], fromCash: true };
@@ -173,7 +173,7 @@ export const office = (() => {
     return `<div class="noprint">${head('التقارير', 'تقرير مستقل لكل ورشة')}<div class="filters">${select('التقرير', 'report', Object.entries(REPORTS).map(([k, v]) => opt(k, v, type)).join(''))}
       ${select('الورشة', 'repSite', siteOptions(ui.repSite))}${select('الفترة', 'period', opt('day', 'يوم', ui.period) + opt('week', 'أسبوع', ui.period) + opt('month', 'شهر', ui.period) + opt('custom', 'فترة مخصصة', ui.period))}
       ${ui.period === 'custom' ? field('من', 'from', ui.from, 'type="date"') + field('إلى', 'to', ui.to, 'type="date"') : field('التاريخ', 'ref', ui.ref, 'type="date"')}</div></div>
-      <div class="sheet"><img src="assets/logo.png" alt="ETB.MEZ"><h2>${REPORTS[type]} — ${esc(siteName(ui.repSite))}</h2><p>من ${from} إلى ${to > today() ? today() : to}</p>${out}</div><br>${printButton}`;
+      <div class="sheet"><img src="assets/logo.png" alt="ETB.MEZ"><h2>${REPORTS[type]} — ${esc(siteName(ui.repSite))}</h2><p>من ${from} إلى ${to > today() ? today() : to}</p>${out}<div class="sign"><p>حُرّر في: ${today()}</p><div><span>توقيع مسؤول الورشة</span><span>توقيع وختم الإدارة</span></div></div></div><br>${printButton}`;
   }
 
   /* ---------- سجل العمليات ---------- */
