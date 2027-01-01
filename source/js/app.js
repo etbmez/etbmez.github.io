@@ -23,7 +23,7 @@ function nav() {
   $('side').innerHTML = `<img class="brand" src="assets/logo-white.png" alt="ETB.MEZ">` + NAV.filter(([k]) => allowed(k)).map(([k, t, i]) =>
     `<a class="item" data-k="${k}" href="#/${k}">${icon(i)}${t}</a>` + (k === 'sites'
       ? `<div class="sub">${sites.map(s => `<a href="#/sites/${s.id}">${esc(s.name)}</a>`).join('') || 'لا توجد ورشات بعد'}</div>` : '')).join('');
-  $('tabs').innerHTML = TABS.filter(([k]) => allowed(k)).map(([k, t, i]) => `<a data-k="${k}" href="#/${k}">${icon(i)}${t}</a>`).join('') + `<button type="button" data-more>${icon('more')}المزيد</button>`;
+  $('tabs').innerHTML = TABS.filter(([k]) => allowed(k)).map(([k, t, i]) => `<a data-k="${k}" href="#/${k}">${icon(i)}${t}</a>`).join('') + `<button type="button" data-more>${icon('menu')}المزيد</button>`;
   mark();
 }
 function theme(dark) {
@@ -44,11 +44,11 @@ function siteHome() {
   const n = v => Number(v).toLocaleString('en-US');
   const date = new Intl.DateTimeFormat('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Algiers' }).format(new Date());
   const open = me.role === 'admin' || site.status === 'active';
-  return `<div class="head"><div><h1>مرحباً ${esc(me.name)}</h1><p>${date} · ${esc(site.name)}</p></div></div>` +
-    (t ? `<a class="hero${t.balance < 0 ? ' minus' : ''}" href="#/cash" style="display:block"><small>رصيد الخزينة</small><b class="big"><bdi dir="ltr">${n(t.balance)}</bdi> دج</b>
-      <div class="split"><span>المستلم <b><bdi dir="ltr">+${n(t.received)}</bdi></b></span><span>المصاريف <b><bdi dir="ltr">-${n(t.spent)}</bdi></b></span></div></a>` : '<div class="hero"><small>رصيد الخزينة</small><b class="big">…</b></div>') +
-    `<div class="quick">${open ? `<button type="button" data-act="cashExpense">${icon('money')}مصروف</button>` : ''}<a href="#/attendance">${icon('check')}حضور</a>
-      <a href="#/meals">${icon('meal')}وجبات</a>${open ? `<button type="button" data-quick="advance">${icon('wallet')}تسبيق</button>` : ''}</div>
+  const head = `<h1>مرحباً ${esc(me.name)}</h1><p>${date}، ${esc(site.name)}</p>`;
+  return (t ? `<a class="hero home${t.balance < 0 ? ' minus' : ''}" href="#/cash">${head}<small>رصيد الخزينة</small><b class="big"><bdi dir="ltr">${n(t.balance)}</bdi> دج</b>
+      <div class="split"><div><span>المستلم</span><b><bdi dir="ltr">+${n(t.received)}</bdi></b></div><div><span>المصاريف</span><b><bdi dir="ltr">-${n(t.spent)}</bdi></b></div></div></a>` : `<div class="hero home">${head}<small>رصيد الخزينة</small><b class="big">…</b></div>`) +
+    `<div class="quick">${open ? `<button type="button" class="main-act" data-act="cashExpense">${icon('plus')}تسجيل مصروف</button>` : ''}<a href="#/attendance">${icon('check')}الحضور</a>
+      <a href="#/meals">${icon('meal')}الوجبات</a>${open ? `<button type="button" data-quick="advance">${icon('wallet')}تسبيق</button>` : ''}</div>
     <div class="dash2"><a class="card" href="#/attendance" style="display:block;align-self:start;margin-bottom:14px"><div class="row" style="margin:0"><b>الحضور اليوم</b><b><bdi dir="ltr">${day.present} / ${day.total}</bdi></b></div>
       <div class="bar"><i style="width:${day.total ? Math.round(day.present / day.total * 100) : 0}%"></i></div></a>
     <div><h2>آخر العمليات</h2>${t ? t.recent || '<div class="card empty"><strong>لا توجد عمليات بعد</strong></div>' : ''}</div></div>`;
