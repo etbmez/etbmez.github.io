@@ -17,7 +17,8 @@ const $ = id => document.getElementById(id);
 const SUPERVISOR = ['main', 'home', 'payroll', 'sites', 'workers', 'attendance', 'expenses', 'meals', 'cash'];
 let me = null, users = [], stops = [], chosen = null; // null: لم يُختر بعد، '' : كل الورشات (المدير)
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const allowed = k => me && (me.role === 'admin' || SUPERVISOR.includes(k));
+const sees = () => me?.role === 'admin' || me?.role === 'viewer';
+const allowed = k => me && (me.role === 'admin' || (me.role === 'viewer' ? !['settings', 'users'].includes(k) : SUPERVISOR.includes(k)));
 
 function nav() {
   $('side').innerHTML = `<img class="brand" src="assets/logo-white.png" alt="ETB.MEZ">` + NAV.filter(([k]) => allowed(k)).map(([k, t, i]) =>
@@ -39,11 +40,11 @@ $('theme').onclick = () => {
   try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch {}
 };
 function siteHome() {
-  if (!chosen) return me.role === 'admin' ? office.dashboardView() : homeView();
+  if (!chosen) return sees() ? office.dashboardView() : homeView();
   const site = sites.find(s => s.id === chosen), t = treasury.overview(chosen), day = manage.dayCount(chosen);
   const n = v => Number(v).toLocaleString('en-US');
   const date = new Intl.DateTimeFormat('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Algiers' }).format(new Date());
-  const open = me.role === 'admin' || site.status === 'active';
+  const open = me.role === 'admin' || (me.role === 'supervisor' && site.status === 'active');
   const head = `<h1>مرحباً ${esc(me.name)}</h1><p>${date}، ${esc(site.name)}</p>`;
   return (t ? `<a class="hero home${t.balance < 0 ? ' minus' : ''}" href="#/cash">${head}<small>رصيد الخزينة</small><b class="big"><bdi dir="ltr">${n(t.balance)}</bdi> دج</b>
       <div class="split"><div><span>المستلم</span><b><bdi dir="ltr">+${n(t.received)}</bdi></b></div><div><span>المصاريف</span><b><bdi dir="ltr">-${n(t.spent)}</bdi></b></div></div></a>` : `<div class="hero home">${head}<small>رصيد الخزينة</small><b class="big">…</b></div>`) +
@@ -57,7 +58,7 @@ const current = () => {
   if (chosen === null) return 'home';
   const k = location.hash.slice(2).split('/')[0];
   const known = Object.hasOwn(pages, k) && (allowed(k) || (k === 'users' && me.role === 'admin'));
-  return known ? k : me.role === 'admin' ? 'dashboard' : 'attendance';
+  return known ? k : sees() ? 'dashboard' : 'attendance';
 };
 const mark = () => document.querySelectorAll('[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === current()));
 $('menu').innerHTML = icon('menu');
@@ -76,15 +77,15 @@ function showUsers() {
   const list = $('userList');
   if (!list) return;
   list.innerHTML = users.filter(u => !u.deleted).map(u => `<div class="card row"><div><b>${esc(u.name)}</b><small>${esc(u.email)} · ${
-    u.role === 'admin' ? 'مدير' : 'مسؤول ورشة'}${u.active ? '' : ' · موقوف'}</small></div>${
-    u.id === me.id ? '' : `<button class="btn" data-toggle="${esc(u.id)}">${u.active ? 'إيقاف' : 'تفعيل'}</button>${u.role === 'supervisor' ? `<button class="link danger" data-remove="${esc(u.id)}">حذف</button>` : ''}`}</div>`).join('');
+    u.role === 'admin' ? 'مدير' : u.role === 'viewer' ? 'مُطَّلع (قراءة فقط)' : 'مسؤول ورشة'}${u.active ? '' : ' · موقوف'}</small></div>${
+    u.id === me.id ? '' : `<button class="btn" data-toggle="${esc(u.id)}">${u.active ? 'إيقاف' : 'تفعيل'}</button>${u.role !== 'admin' ? `<button class="link danger" data-remove="${esc(u.id)}">حذف</button>` : ''}`}</div>`).join('');
 }
 
 const SITE_STATUS = { active: 'نشطة', stopped: 'متوقفة', done: 'مكتملة' };
 const homeView = () => `<div class="head"><div><h1>اختر الورشة</h1><p>ستعمل على الورشة التي تختارها</p></div></div>` +
   (sites.map(s => `<button type="button" class="card row pick" data-pick="${esc(s.id)}"><span><b>${esc(s.name)}</b><small>${esc(s.location)} · ${SITE_STATUS[s.status]}</small></span><span class="ic">${icon('site')}</span></button>`).join('')
-    || `<div class="card empty"><strong>${me.role === 'admin' ? 'لا توجد ورشات بعد' : 'لم تُعيَّن لك أي ورشة بعد'}</strong></div>`) +
-  (me.role === 'admin' ? '<button type="button" class="btn block" data-pick="">كل الورشات (لوحة الإدارة)</button>' : '');
+    || `<div class="card empty"><strong>${sees() ? 'لا توجد ورشات بعد' : 'لم تُعيَّن لك أي ورشة بعد'}</strong></div>`) +
+  (sees() ? '<button type="button" class="btn block" data-pick="">كل الورشات (لوحة الإدارة)</button>' : '');
 function chip() {
   if (chosen && !sites.some(s => s.id === chosen)) chosen = null;
   $('siteChip').textContent = chosen === null ? '' : `${chosen ? sites.find(s => s.id === chosen).name : 'كل الورشات'} ▾`;
@@ -148,7 +149,7 @@ document.addEventListener('click', async e => {
     if (u && confirm(`حذف حساب «${u.name}»؟ لن يستطيع الدخول بعد الآن.`)) {
       fb.save([{ path: ['users', u.id], data: { deleted: true, active: false }, before: { name: u.name, active: u.active } },
         ...sites.filter(s => s.supervisorIds?.includes(u.id)).map(s => { const rest = s.supervisorIds.filter(x => x !== u.id);
-          return { path: ['sites', s.id], data: { supervisorIds: rest, supervisorId: rest[0] ?? '' } }; })], 'حذف حساب مسؤول')
+          return { path: ['sites', s.id], data: { supervisorIds: rest, supervisorId: rest[0] ?? '' } }; })], 'حذف حساب')
         .then(() => toast('تم حذف الحساب'), err => toast(explain(err)));
     }
   }
@@ -223,7 +224,7 @@ fb.watchAuth(async user => {
     if (me.role === 'admin') list.filter(s => !s.supervisorIds).forEach(s => fb.save([{ path: ['sites', s.id],
       data: { supervisorIds: s.supervisorId ? [s.supervisorId] : [] } }], 'تحديث مسؤولي الورشة').catch(err => toast(explain(err))));
     sites.splice(0, sites.length, ...list); manage.setSites(list); nav(); draw(); }, fail));
-  if (me.role === 'admin') stops.push(fb.watchUsers(list => { users = list; manage.setUsers(list); showUsers(); }, fail));
+  if (sees()) stops.push(fb.watchUsers(list => { users = list; manage.setUsers(list); showUsers(); }, fail));
   nav();
   route();
 });

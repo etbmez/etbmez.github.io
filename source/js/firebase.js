@@ -25,7 +25,7 @@ export async function getProfile(uid) {
   return s.exists() ? { id: uid, ...s.data() } : null;
 }
 const rows = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
-export const watchSites = (me, cb, fail) => onSnapshot(me.role === 'admin' ? collection(db, 'sites')
+export const watchSites = (me, cb, fail) => onSnapshot(me.role === 'admin' || me.role === 'viewer' ? collection(db, 'sites')
   : query(collection(db, 'sites'), where('supervisorIds', 'array-contains', me.id)), s => cb(rows(s)), fail);
 export const watchUsers = (cb, fail) => onSnapshot(collection(db, 'users'), s => cb(rows(s)), fail);
 

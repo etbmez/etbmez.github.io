@@ -17,6 +17,7 @@ export const treasury = (() => {
 
   let me, ctx, ui = {}, funds = null, spent = null, given = null, logs = [], key = '', stops = [], logStop = null;
   const admin = () => me?.role === 'admin';
+  const sees = () => admin() || me?.role === 'viewer';
   const fail = e => ctx.toast(e.code === 'permission-denied' ? 'ليست لديك صلاحية (تأكد من نشر القواعد الجديدة)' : 'خطأ: ' + e.code);
   const unsubscribe = () => { stops.forEach(s => s()); logStop?.(); stops = []; logStop = null; key = ''; funds = spent = given = null; logs = []; };
   function start(profile, hooks) { stop(); me = profile; ctx = hooks; }
@@ -45,14 +46,14 @@ export const treasury = (() => {
     subscribe();
     const site = sites().find(s => s.id === ui.site);
     if (ui.edit) return fundForm(site);
-    const picker = select('الورشة', 'cashSite', sites().map(s => opt(s.id, admin() && supervisor(s) ? `${s.name} — ${supervisor(s)}` : s.name, ui.site)).join(''));
+    const picker = select('الورشة', 'cashSite', sites().map(s => opt(s.id, sees() && supervisor(s) ? `${s.name} — ${supervisor(s)}` : s.name, ui.site)).join(''));
     if (!funds || !spent || !given) return `<div class="head"><h1>الخزينة المالية</h1></div><div class="filters">${picker}</div>` + empty('جارٍ التحميل…');
     const list = all();
     const balance = total(list, 'in') - total(list, 'out');
     if (ui.statement) return statement(site, list);
     const shown = list.filter(r => inPeriod(r) && (!ui.kind || r.kind === ui.kind) && (!ui.cat || (r.kind === 'out' && r.type === ui.cat))).reverse();
     const cats = [...new Set(list.filter(r => r.kind === 'out').map(r => r.type))];
-    const mayAdd = admin() || site.status === 'active';
+    const mayAdd = me.role !== 'viewer' && (admin() || site.status === 'active');
     return `<div class="head"><div><h1>الخزينة المالية</h1><p>${esc(site.name)}</p></div></div><div class="filters">${picker}</div>
       <div class="hero${balance < 0 ? ' minus' : ''}" style="text-align:center"><small>الرصيد المتبقي</small><b class="big">${money(balance)}</b></div>
       <div class="chips"><div class="chip"><b class="in">${money(total(list, 'in'))}</b>إجمالي المستلم</div><div class="chip"><b class="out">${money(total(list, 'out'))}</b>إجمالي المصاريف</div></div>
@@ -79,7 +80,7 @@ export const treasury = (() => {
       <small>${r.date} · ${esc(r.byName)}${r.cancelled ? ' · ملغى' : ''}${r.editedByName ? ` · عدّلها ${esc(r.editedByName)} ${when(r.editedAt)}` : ''}</small>
       ${r.hasReceipt ? button('receipt', 'عرض الفاتورة', r.id) : ''}
       ${admin() ? button({ funds: 'editFund', expenses: 'editCashExpense', advances: 'editCashAdvance' }[r.col], 'تصحيح', r.id) : ''}
-      ${admin() && r.editedByName ? button('history', 'سجل التعديلات', path) : ''}
+      ${sees() && r.editedByName ? button('history', 'سجل التعديلات', path) : ''}
       ${ui.history === path ? history() : ''}</div>`;
   }
   const when = t => t?.toDate ? t.toDate().toLocaleString('ar-DZ', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Algiers' }) : '';

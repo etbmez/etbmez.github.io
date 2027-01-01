@@ -12,6 +12,8 @@ export const spend = (() => {
   let pending = null, ui = {}, rows = [], rowsKey = '', rowStops = [], stops = [], price = 250, late = [], extra = [], todayE = [], todayM = [];
 
   const admin = () => me?.role === 'admin';
+  const sees = () => me?.role === 'admin' || me?.role === 'viewer';
+  const viewer = () => me?.role === 'viewer';
   const fail = e => toast(e.code === 'permission-denied' ? 'ليست لديك صلاحية (تأكد من نشر القواعد الجديدة)' : 'خطأ: ' + e.code);
   const types = () => [...TYPES, ...extra];
   const siteName = id => sites().find(s => s.id === id)?.name ?? '—';
@@ -28,7 +30,7 @@ export const spend = (() => {
     stops.push(fb.watchWhere('settings', [], l => {
       price = l.find(x => x.id === 'meal')?.price ?? 250; extra = l.find(x => x.id === 'types')?.list ?? []; late = l.find(x => x.id === 'late')?.history ?? []; draw();
     }, fail));
-    if (!admin()) return;
+    if (!sees()) return;
     stops.push(fb.watchWhere('expenses', [['date', today()]], l => { todayE = l; draw(); }, fail));
     stops.push(fb.watchWhere('meals', [['date', today()]], l => { todayM = l; draw(); }, fail));
   }
@@ -59,14 +61,14 @@ export const spend = (() => {
   }
   function prepare() {
     ui.date ||= today(); ui.period ||= 'day';
-    if (!sites().some(s => s.id === ui.site)) ui.site = admin() ? '' : sites()[0]?.id ?? '';
-    return admin() || !!ui.site;
+    if (!sites().some(s => s.id === ui.site)) ui.site = sees() ? '' : sites()[0]?.id ?? '';
+    return sees() || !!ui.site;
   }
-  const filters = more => `<div class="filters">${select('الورشة', 'site', (admin() ? opt('', 'كل الورشات', ui.site) : '') + sites().map(s => opt(s.id, s.name, ui.site)).join(''))}
+  const filters = more => `<div class="filters">${select('الورشة', 'site', (sees() ? opt('', 'كل الورشات', ui.site) : '') + sites().map(s => opt(s.id, s.name, ui.site)).join(''))}
     ${select('الفترة', 'period', opt('day', 'يوم', ui.period) + opt('week', 'أسبوع', ui.period) + opt('month', 'شهر', ui.period))}
     ${field('التاريخ', 'date', ui.date, `type="date" max="${today()}"`)}${more}</div>`;
   const inRange = () => { const [a, b] = range(); return rows.filter(r => r.date >= a && r.date <= b); };
-  const mayEdit = r => admin() || (r.date === today() && r.by === me.id);
+  const mayEdit = r => !viewer() && (admin() || (r.date === today() && r.by === me.id));
   const who = r => `${r.date} · ${esc(siteName(r.siteId))} · ${esc(r.byName)}`;
 
   /* ---------- المصاريف ---------- */
@@ -77,7 +79,7 @@ export const spend = (() => {
     subscribe('expenses');
     const list = inRange().filter(r => !r.cancelled && (!ui.type || r.type === ui.type)).sort((a, b) => b.date.localeCompare(a.date));
     const live = rows.filter(r => !r.cancelled);
-    return head('المصاريف', 'المصاريف اليومية مع صور الفواتير', ['newExpense', 'مصروف جديد']) +
+    return head('المصاريف', 'المصاريف اليومية مع صور الفواتير', !viewer() && ['newExpense', 'مصروف جديد']) +
       `<div class="hero"><small>مصاريف هذا الشهر</small><b class="big">${money(sum(live.filter(r => r.month === ui.date.slice(0, 7)), 'amount'))}</b><div class="split"><span>المعروض</span><b>${money(sum(list, 'amount'))}</b></div></div>` +
       filters('') + `<div class="pills">${['', ...types()].map(t => `<button type="button" class="${(ui.type ?? '') === t ? 'on' : ''}" data-act="type" data-v="${esc(t)}">${t ? esc(t) : 'الكل'}</button>`).join('')}</div>` +
       (list.map(r => `<div class="card att${r.cancelled ? ' off' : ''}"><div class="row"><div class="who"><span class="mini">${icon('money')}</span><b>${esc(r.type)}</b></div><b>${money(r.amount)}</b></div>
@@ -126,11 +128,11 @@ export const spend = (() => {
     if (!prepare()) return head('وجبات العمال', '') + empty('لم تُعيَّن لك أي ورشة بعد');
     subscribe('meals');
     const list = inRange().sort((a, b) => b.date.localeCompare(a.date));
-    const open = sites().filter(s => s.status === 'active' || admin());
-    const day = admin() ? ui.date : today();
+    const open = sites().filter(s => s.status === 'active' || sees());
+    const day = sees() ? ui.date : today();
     const site = ui.site || open[0]?.id;
     const old = rows.find(r => r.id === `${day}_${site}`);
-    const form = !open.length ? '' : old && !mayEdit(old) ? empty('وجبات هذا اليوم سُجّلت ولا يمكنك تعديلها') :
+    const form = viewer() || !open.length ? '' : old && !mayEdit(old) ? empty('وجبات هذا اليوم سُجّلت ولا يمكنك تعديلها') :
       `<form class="card" id="mealForm"><h2>وجبات يوم ${day}</h2>${select('الورشة', 'siteId', open.map(s => opt(s.id, s.name, site)).join(''))}
       <p>عدد الوجبات</p><div class="stepper"><button type="button" class="plus" data-act="step" data-v="1" aria-label="زيادة">+</button>
       <input name="count" value="${esc(ui.count?.[`${day}_${site}`] ?? old?.count)}" type="number" min="0" step="1" inputmode="numeric" data-key="${day}_${esc(site)}" data-price="${old?.price ?? price}" aria-label="عدد الوجبات" required>

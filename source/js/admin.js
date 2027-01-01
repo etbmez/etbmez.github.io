@@ -68,7 +68,8 @@ export const office = (() => {
 
   /* ---------- الأجور والتسبيقات ---------- */
   // مسؤول الورشة يقرأ سجلات كل عامل من ورشته على حدة (هكذا تسمح قواعد الحماية)
-  const boss = () => me.role === 'admin';
+  const boss = () => me.role === 'admin' || me.role === 'viewer'; // يقرأ كل الورشات
+  const viewer = () => me.role === 'viewer';
   const perWorker = (prefix, name, id) => need(prefix + id, id, cb => fb.watchWhere(name, [['workerId', id]], cb, fail));
   const recordsOf = id => boss() ? need('attendance').filter(r => r.workerId === id) : perWorker('att_', 'attendance', id);
   const advancesOf = id => boss() ? need('advances').filter(a => a.workerId === id) : perWorker('adv_', 'advances', id);
@@ -77,7 +78,7 @@ export const office = (() => {
   function account(workerId, month) {
     return statement(recordsOf(workerId), advancesOf(workerId), wageDoc(workerId)?.history, lateHistory(), month);
   }
-  const mayAdvance = () => boss() || sites().find(s => s.id === ui.paySite)?.status === 'active';
+  const mayAdvance = () => !viewer() && (boss() || sites().find(s => s.id === ui.paySite)?.status === 'active');
   function payrollView(workerId) {
     ui.month ||= today().slice(0, 7);
     if (pending) { ui.edit = 'advance'; ui.id = pending.id ?? ''; ui.record = pending.id ? pending : null; ui.back = !!pending.id; pending = null; }
@@ -115,7 +116,7 @@ export const office = (() => {
         ['مجموع الأجور المستحقة', money(s.earned)], ['تسبيقات الشهر', money(s.fresh)], ['تسبيقات مرحّلة من قبل', money(s.carried)],
         ['المبلغ المخصوم', money(s.deducted)], ['صافي المستحقات', `<b>${money(s.net)}</b>`], ['متبقٍّ من التسبيقات (يُرحّل)', money(s.remaining)]])}
       ${advances.length ? `<h2>تسبيقات الشهر</h2><div class="adv">${table(['التاريخ', 'المبلغ', 'ملاحظات', 'سجّلها', ''], advances.map(a => [a.date, money(a.amount), esc(a.note), esc(a.byName),
-        boss() ? `<button type="button" class="link noprint" data-act="editAdvance" data-id="${a.id}">تعديل</button>` : '']))}</div>` : ''}<div class="sign"><p>حُرّر في: ${today()}</p><div><span>توقيع العامل</span><span>توقيع وختم الإدارة</span></div></div></div><br>${printButton}`;
+        boss() && !viewer() ? `<button type="button" class="link noprint" data-act="editAdvance" data-id="${a.id}">تعديل</button>` : '']))}</div>` : ''}<div class="sign"><p>حُرّر في: ${today()}</p><div><span>توقيع العامل</span><span>توقيع وختم الإدارة</span></div></div></div><br>${printButton}`;
   }
   function advanceForm() {
     const a = (ui.id && ui.record) || { date: today(), workerId: location.hash.split('/')[2], fromCash: true };

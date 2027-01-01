@@ -43,7 +43,7 @@ export const pages = {
     <label class="field">الاسم واللقب<input name="name" required></label>
     <label class="field">البريد الإلكتروني<input name="email" type="email" required dir="ltr"></label>
     <label class="field">كلمة المرور (8 أحرف على الأقل)<input name="password" type="password" minlength="8" required dir="ltr" autocomplete="new-password"></label>
-    <label class="field">الدور<select name="role"><option value="supervisor">مسؤول ورشة</option><option value="admin">مدير الإدارة</option></select></label>
+    <label class="field">الدور<select name="role"><option value="supervisor">مسؤول ورشة</option><option value="viewer">مُطَّلع (قراءة فقط)</option><option value="admin">مدير الإدارة</option></select></label>
     <button class="btn block">إنشاء الحساب</button></form><div id="userList"></div></div>`,
   login: () => `<img class="login-logo" src="assets/logo-white.png" alt="ETB.MEZ"><form class="card login" id="loginForm"><h1>أهلاً بك</h1><p>سجّل الدخول لمتابعة ورشاتك</p><br>
     <label class="field">البريد الإلكتروني<input name="email" type="email" required autocomplete="email" dir="ltr"></label>
