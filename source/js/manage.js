@@ -83,7 +83,7 @@ export const manage = (() => {
 
   /* ---------- العمال ---------- */
   const workerRow = w => `<div class="card row"><div class="who"><span class="av">${esc(w.name.trim()[0] ?? '')}</span><div><b>${esc(w.name)}</b><small>${esc(siteName(w.siteId))}${w.active ? '' : ' · غير نشط'}${
-    sees() && wageOf(w.id) != null ? ` · ${wageOf(w.id)} دج/يوم` : ''}${w.phone ? ` · ${esc(w.phone)}` : ''}</small></div></div>${
+    w.kind === 'job' ? ' · حسب العمل' : sees() && wageOf(w.id) != null ? ` · ${wageOf(w.id)} دج/يوم` : ''}${w.phone ? ` · ${esc(w.phone)}` : ''}</small></div></div>${
     admin() ? `<button class="btn" data-act="editWorker" data-id="${w.id}">تعديل</button>` : ''}</div>`;
   const found = () => live().filter(w => (!ui.filter || w.siteId === ui.filter) && w.name.includes(ui.search ?? ''))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(workerRow).join('') || empty('لا يوجد عمال');
@@ -98,7 +98,9 @@ export const manage = (() => {
     const moves = transfers.filter(t => t.workerId === ui.id).sort((a, b) => b.date.localeCompare(a.date));
     return head(ui.id ? 'تعديل العامل' : 'عامل جديد', '') + `<form class="card" id="workerForm">
       ${field('الاسم واللقب', 'name', w.name, 'required')}${field('الهاتف (اختياري)', 'phone', w.phone, 'type="tel" dir="ltr"')}
-      ${field('الأجرة اليومية (دج)', 'wage', wageOf(ui.id), 'type="number" min="0" inputmode="numeric" required')}
+      ${ui.id ? `<p>نوع العامل: <b>${w.kind === 'job' ? 'عامل حسب العمل' : 'عامل بالأجرة اليومية'}</b></p><input type="hidden" name="kind" value="${w.kind === 'job' ? 'job' : 'daily'}">`
+        : select('نوع العامل', 'kind', opt('daily', 'عامل بالأجرة اليومية', ui.kind ?? 'daily') + opt('job', 'عامل حسب العمل', ui.kind ?? 'daily'))}
+      ${w.kind === 'job' ? '' : `<div id="wageField"${!ui.id && ui.kind === 'job' ? ' hidden' : ''}>${field('الأجرة اليومية (دج)', 'wage', wageOf(ui.id), `type="number" min="0" inputmode="numeric" ${!ui.id && ui.kind === 'job' ? 'disabled' : 'required'}`)}</div>`}
       ${select('الورشة الحالية', 'siteId', opt('', 'بدون ورشة', w.siteId) + sites.map(s => opt(s.id, s.name, w.siteId)).join(''))}
       ${field('تاريخ الالتحاق', 'joined', w.joined, 'type="date" required')}
       ${select('الحالة', 'active', opt('1', 'نشط', w.active ? '1' : '0') + opt('0', 'غير نشط', w.active ? '1' : '0'))}
@@ -122,7 +124,7 @@ export const manage = (() => {
     subscribeAttendance();
     const site = sites.find(s => s.id === ui.site);
     const day = records.filter(r => r.date === ui.date);
-    const team = workers.filter(w => w.siteId === ui.site && w.active && w.joined <= ui.date);
+    const team = workers.filter(w => w.kind !== 'job' && w.siteId === ui.site && w.active && w.joined <= ui.date);
     const rows = [...team.map(w => ({ id: w.id, name: w.name })),
       ...day.filter(r => !team.some(w => w.id === r.workerId)).map(r => ({ id: r.workerId, name: r.workerName }))]
       .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
@@ -161,7 +163,7 @@ export const manage = (() => {
       dayStop = fb.watchWhere('attendance', [['siteId', site], ['date', today()]], l => { dayRows = l; draw(); }, fail);
     }
     return { present: dayRows.filter(r => r.status !== 'absent').length,
-      total: Math.max(dayRows.length, live().filter(w => w.siteId === site && w.active).length) };
+      total: Math.max(dayRows.length, live().filter(w => w.kind !== 'job' && w.siteId === site && w.active).length) };
   }
   function record(workerId, patch) {
     const id = `${ui.date}_${ui.site}_${workerId}`;
@@ -196,13 +198,18 @@ export const manage = (() => {
         const text = prompt('ملاحظة', records.find(r => r.id === `${ui.date}_${ui.site}_${id}`)?.note ?? '');
         if (text !== null) record(id, { note: text.trim() }).catch(fail);
       }
-      if (act === 'all') workers.filter(w => w.siteId === ui.site && w.active && w.joined <= ui.date
+      if (act === 'all') workers.filter(w => w.kind !== 'job' && w.siteId === ui.site && w.active && w.joined <= ui.date
         && !records.some(r => r.date === ui.date && r.workerId === w.id)).forEach(w => record(w.id, { status: 'present' }).catch(fail));
       return;
     }
     draw(true);
   }
   function change(el) {
+    // حقل الأجرة لا يظهر للعامل حسب العمل، دون إعادة رسم النموذج
+    if (el.name === 'kind' && el.closest('#workerForm')) {
+      const box = document.getElementById('wageField'), input = box.querySelector('input'), job = el.value === 'job';
+      box.hidden = input.disabled = job; input.required = !job;
+    }
     if (el.closest('form')) return;
     if (el.name === 'search') { ui.search = el.value; document.getElementById('workerList').innerHTML = found(); return; }
     if (['filter', 'site', 'date'].includes(el.name) && (el.name !== 'date' || el.value)) { ui[el.name] = el.value; draw(true); }
@@ -222,7 +229,7 @@ export const manage = (() => {
       const data = { ...rest, active: d.active === '1' };
       const writes = [{ path: ['workers', id], data, before: old ?? null }];
       const oldWage = wageOf(id);
-      if (Number(wage) !== oldWage) {
+      if (data.kind !== 'job' && Number(wage) !== oldWage) {
         const history = wages.find(w => w.id === id)?.history ?? [];
         writes.push({ path: ['wages', id], data: { amount: Number(wage), history: [...history, { from: old ? today() : d.joined, amount: Number(wage) }] } });
       }

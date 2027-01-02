@@ -7,14 +7,14 @@ import { spend } from './spend.js';
 import { office } from './admin.js';
 import { treasury } from './treasury.js';
 
-const NAV = [['home', 'اختيار الورشة', 'site'], ['main', 'رئيسية الورشة', 'home'], ['dashboard', 'لوحة التحكم', 'home'], ['sites', 'الورشات', 'site'], ['workers', 'العمال', 'users'],
+const NAV = [['home', 'اختيار الورشة', 'site'], ['main', 'رئيسية الورشة', 'home'], ['dashboard', 'لوحة التحكم', 'home'], ['sites', 'الورشات', 'site'], ['workers', 'العمال', 'users'], ['jobs', 'عمال حسب العمل', 'wallet'],
   ['attendance', 'الحضور', 'check'], ['expenses', 'المصاريف', 'money'], ['meals', 'وجبات العمال', 'meal'],
   ['cash', 'الخزينة المالية', 'safe'],
   ['payroll', 'الأجور والتسبيقات', 'wallet'], ['reports', 'التقارير', 'chart'], ['log', 'سجل العمليات', 'log'], ['settings', 'الإعدادات', 'gear']];
 const TABS = [['main', 'الرئيسية', 'home'], ['attendance', 'الحضور', 'check'], ['expenses', 'المصاريف', 'money'], ['cash', 'الخزينة', 'safe']];
 const $ = id => document.getElementById(id);
 
-const SUPERVISOR = ['main', 'home', 'payroll', 'sites', 'workers', 'attendance', 'expenses', 'meals', 'cash'];
+const SUPERVISOR = ['main', 'home', 'payroll', 'sites', 'workers', 'attendance', 'expenses', 'meals', 'cash', 'jobs'];
 let me = null, users = [], stops = [], chosen = null; // null: لم يُختر بعد، '' : كل الورشات (المدير)
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const sees = () => me?.role === 'admin' || me?.role === 'viewer';
@@ -108,7 +108,7 @@ function draw(force) {
   if (!force && (manage.editing() || spend.editing() || office.editing() || treasury.editing() || document.activeElement?.closest('#view form') || page === 'users' || document.activeElement?.matches('#view input'))) return;
   const views = { sites: () => manage.sitesView(location.hash.split('/')[2]), workers: manage.workersView, attendance: manage.attendanceView,
     expenses: spend.expensesView, meals: spend.mealsView, settings: spend.settingsView,
-    dashboard: office.dashboardView, payroll: () => office.payrollView(location.hash.split('/')[2]), reports: office.reportsView, log: office.logView, cash: treasury.view, home: homeView, main: siteHome };
+    dashboard: office.dashboardView, payroll: () => office.payrollView(location.hash.split('/')[2]), reports: office.reportsView, log: office.logView, cash: treasury.view, jobs: () => office.jobsView(location.hash.split('/')[2]), home: homeView, main: siteHome };
   $('view').innerHTML = (views[page] ?? pages[page])();
   if (page === 'users') showUsers();
   mark();

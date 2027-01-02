@@ -34,7 +34,7 @@ export const treasury = (() => {
   }
   const all = () => [...funds.map(r => ({ ...r, kind: 'in', col: 'funds', title: r.source })),
     ...spent.map(r => ({ ...r, kind: 'out', col: 'expenses', title: r.type })),
-    ...given.filter(r => r.fromCash).map(r => ({ ...r, kind: 'out', col: 'advances', type: 'تسبيقات', title: `تسبيق — ${r.workerName}`, desc: r.note }))]
+    ...given.filter(r => r.fromCash).map(r => ({ ...r, kind: 'out', col: 'advances', type: r.kind === 'job' ? 'أجور حسب العمل' : 'تسبيقات', title: r.kind === 'job' ? `${r.workType} — ${r.workerName}` : `تسبيق — ${r.workerName}`, desc: r.note }))]
     .filter(r => !r.cancelled)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.at?.toMillis?.() ?? 0) - (b.at?.toMillis?.() ?? 0));
   const inPeriod = r => (!ui.from || r.date >= ui.from) && (!ui.to || r.date <= ui.to);
@@ -84,7 +84,7 @@ export const treasury = (() => {
       ${ui.history === path ? history() : ''}</div>`;
   }
   const when = t => t?.toDate ? t.toDate().toLocaleString('ar-DZ', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Algiers' }) : '';
-  const values = o => !o ? '' : [o.date, o.source ?? o.type, o.amount != null ? `${num(o.amount)} دج` : '', o.desc ?? o.notes ?? o.note, o.cancelled ? 'ملغى' : ''].filter(Boolean).map(esc).join(' · ');
+  const values = o => !o ? '' : [o.date, o.source ?? o.type ?? o.workType, o.amount != null ? `${num(o.amount)} دج` : '', o.desc ?? o.notes ?? o.note, o.cancelled ? 'ملغى' : ''].filter(Boolean).map(esc).join(' · ');
   const history = () => `<div class="history">${[...logs].sort((a, b) => (a.at?.toMillis?.() ?? 0) - (b.at?.toMillis?.() ?? 0)).filter(l => l.before)
     .map(l => `<p><small>${when(l.at)}</small>قبل: ${values(l.before)}<br>بعد: ${values(l.after)}</p>`).join('') || '<p>جارٍ التحميل…</p>'}</div>`;
 

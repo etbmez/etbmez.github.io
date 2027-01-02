@@ -3,6 +3,8 @@ import * as fb from './firebase.js';
 import { icon } from './icons.js';
 import { valueOn, statement } from './payroll.js';
 
+export const WORK_TYPES = ['تركيب البلاط', 'الطلاء والدهان', 'التلبيس', 'النجارة', 'الكهرباء', 'السباكة', 'أعمال البناء', 'أعمال أخرى'];
+
 export const office = (() => {
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Algiers' }).format(new Date());
@@ -72,7 +74,7 @@ export const office = (() => {
   const viewer = () => me.role === 'viewer';
   const perWorker = (prefix, name, id) => need(prefix + id, id, cb => fb.watchWhere(name, [['workerId', id]], cb, fail));
   const recordsOf = id => boss() ? need('attendance').filter(r => r.workerId === id) : perWorker('att_', 'attendance', id);
-  const advancesOf = id => boss() ? need('advances').filter(a => a.workerId === id) : perWorker('adv_', 'advances', id);
+  const advancesOf = id => (boss() ? need('advances').filter(a => a.workerId === id) : perWorker('adv_', 'advances', id)).filter(a => a.kind !== 'job');
   const wageDoc = id => boss() ? data().wages.find(x => x.id === id) : need('wage_' + id, id, cb => fb.watchDoc('wages', id, cb, fail))[0];
   const loaded = id => boss() || ['att_', 'adv_', 'wage_'].every(p => ready[p + id]);
   function account(workerId, month) {
@@ -81,13 +83,13 @@ export const office = (() => {
   const mayAdvance = () => !viewer() && (boss() || sites().find(s => s.id === ui.paySite)?.status === 'active');
   function payrollView(workerId) {
     ui.month ||= today().slice(0, 7);
-    if (pending) { ui.edit = 'advance'; ui.id = pending.id ?? ''; ui.record = pending.id ? pending : null; ui.back = !!pending.id; pending = null; }
+    if (pending && pending.kind !== 'job') { ui.edit = 'advance'; ui.id = pending.id ?? ''; ui.record = pending.id ? pending : null; ui.back = !!pending.id; pending = null; }
     if (!boss() && !sites().some(s => s.id === ui.paySite)) ui.paySite = sites()[0]?.id ?? '';
     lateHistory();
     if (ui.edit === 'advance') return advanceForm();
     if (workerId) return statementView(workerId);
     const records = boss() ? need('attendance').filter(r => r.month === ui.month && (!ui.paySite || r.siteId === ui.paySite)) : [];
-    const list = data().workers.filter(w => (!ui.paySite || w.siteId === ui.paySite || records.some(r => r.workerId === w.id)) && (boss() || !w.deleted))
+    const list = data().workers.filter(w => w.kind !== 'job' && (!ui.paySite || w.siteId === ui.paySite || records.some(r => r.workerId === w.id)) && (boss() || !w.deleted))
       .sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(w => ({ w, s: account(w.id, ui.month) }))
       .filter(x => !x.w.deleted || x.s.earned || x.s.remaining);
     const waiting = list.some(x => !loaded(x.w.id));
@@ -120,7 +122,7 @@ export const office = (() => {
   }
   function advanceForm() {
     const a = (ui.id && ui.record) || { date: today(), workerId: location.hash.split('/')[2], fromCash: true };
-    const workers = data().workers.filter(w => ui.id ? w.id === a.workerId : !w.deleted && (!ui.paySite || w.siteId === ui.paySite));
+    const workers = data().workers.filter(w => ui.id ? w.id === a.workerId : w.kind !== 'job' && !w.deleted && (!ui.paySite || w.siteId === ui.paySite));
     return head(ui.id ? 'تعديل التسبيق' : 'تسبيق جديد', boss() ? '' : 'يُخصم المبلغ من خزينة الورشة، ولا يمكنك تعديله بعد الحفظ') + `<form class="card" id="advanceForm">
       ${select('العامل', 'workerId', workers.map(w => opt(w.id, w.name, a.workerId)).join(''))}
       ${field('المبلغ (دج)', 'amount', a.amount, 'type="number" min="1" inputmode="numeric" required')}
@@ -130,11 +132,57 @@ export const office = (() => {
       <button class="btn block">حفظ</button><button type="button" class="link" data-act="cancelOffice">إلغاء</button></form>`;
   }
   const finish = () => { ui.edit = null; if (ui.back) { ui.back = false; location.hash = '#/cash'; } else ctx.draw(true); };
-  const openAdvance = record => { pending = record; location.hash = '#/payroll'; };
+  const openAdvance = record => { pending = record; location.hash = record.kind === 'job' ? '#/jobs' : '#/payroll'; };
   const newAdvance = () => openAdvance({});
 
+  /* ---------- العمال حسب العمل: توثيق ما دُفع فعلاً، دون أي حساب للأجرة ---------- */
+  const jobWorkers = () => data().workers.filter(w => w.kind === 'job');
+  const jobSiteOpen = id => sites().find(s => s.id === id)?.status === 'active';
+  const mayPay = () => !viewer() && (boss() || jobSiteOpen(ui.jobSite));
+  const jobPayments = () => (boss() ? need('advances') : ui.jobSite ? need('job_adv', ui.jobSite, cb => fb.watchWhere('advances', [['siteId', ui.jobSite]], cb, fail)) : [])
+    .filter(a => a.kind === 'job' && !a.cancelled && (!ui.jobSite || a.siteId === ui.jobSite));
+  const newest = (a, b) => b.date.localeCompare(a.date) || (b.at?.toMillis?.() ?? 0) - (a.at?.toMillis?.() ?? 0);
+  const payment = a => `<div class="card att"><div class="row"><b>${esc(a.workType)}</b><span class="pill">${money(a.amount)}</span></div>${a.note ? `<p>${esc(a.note)}</p>` : ''}
+    <small>${a.date} · ${esc(a.byName)} · ${a.fromCash ? 'من خزينة ' + esc(siteName(a.siteId)) : 'من الإدارة مباشرة'}</small>
+    ${boss() && !viewer() ? `<button type="button" class="link" data-act="editJob" data-id="${a.id}">تعديل</button>` : ''}</div>`;
+  function jobsView(workerId) {
+    if (pending?.kind === 'job') { ui.edit = 'job'; ui.id = pending.id; ui.record = pending; ui.back = true; pending = null; }
+    if (!boss() && !sites().some(s => s.id === ui.jobSite)) ui.jobSite = sites()[0]?.id ?? '';
+    if (ui.edit === 'job') return jobForm(workerId);
+    const paid = jobPayments();
+    const add = mayPay() && ['newJob', 'دفعة جديدة'];
+    if (workerId) {
+      const w = data().workers.find(x => x.id === workerId);
+      const mine = paid.filter(a => a.workerId === workerId).sort(newest);
+      return head(esc(w?.name ?? mine[0]?.workerName ?? ''), 'الدفعات المسجلة', w && !w.deleted && add) + `<a class="link" href="#/jobs">رجوع</a>
+        <div class="hero"><small>مجموع المدفوع</small><b class="big">${money(sum(mine, a => a.amount))}</b></div>${mine.map(payment).join('') || empty('لا توجد دفعات بعد')}`;
+    }
+    const list = jobWorkers().filter(w => (!w.deleted && (!ui.jobSite || w.siteId === ui.jobSite)) || paid.some(a => a.workerId === w.id))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return head('عمال حسب العمل', 'توثيق المبالغ المدفوعة لهم', add) +
+      `<div class="filters">${select('الورشة', 'jobSite', siteOptions(ui.jobSite, boss()))}</div>
+      <div class="hero"><small>مجموع المدفوع</small><b class="big">${money(sum(paid, a => a.amount))}</b></div>` +
+      (list.map(w => { const mine = paid.filter(a => a.workerId === w.id);
+        return `<a class="card row" href="#/jobs/${w.id}"><div class="who"><span class="av">${esc(w.name.trim()[0] ?? '')}</span><div><b>${esc(w.name)}${w.deleted ? ' (محذوف)' : ''}</b><small>${mine.length} دفعة</small></div></div><span class="pill">${money(sum(mine, a => a.amount))}</span></a>`; }).join('')
+        || empty('لا يوجد عمال حسب العمل. أضفهم من صفحة العمال'));
+  }
+  function jobForm(workerId) {
+    const a = (ui.id && ui.record) || { date: today(), workerId, fromCash: true };
+    const team = jobWorkers().filter(w => ui.id ? w.id === a.workerId : !w.deleted && (!ui.jobSite || w.siteId === ui.jobSite));
+    const title = head(ui.id ? 'تعديل الدفعة' : 'دفعة جديدة', boss() ? '' : 'يُخصم المبلغ من خزينة الورشة، ولا يمكنك تعديله بعد الحفظ');
+    if (!team.length && !ui.id) return title + empty('لا يوجد عمال حسب العمل في هذه الورشة') + '<button type="button" class="link" data-act="cancelOffice">رجوع</button>';
+    return title + `<form class="card" id="jobForm">
+      ${select('العامل', 'workerId', (team.length ? team : [{ id: a.workerId, name: a.workerName }]).map(w => opt(w.id, w.name, a.workerId)).join(''))}
+      ${select('نوع العمل', 'workType', WORK_TYPES.map(t => opt(t, t, a.workType)).join(''))}
+      ${field('المبلغ المدفوع (دج)', 'amount', a.amount, 'type="number" min="1" inputmode="numeric" required')}
+      ${boss() ? field('التاريخ', 'date', a.date, `type="date" max="${today()}" required`) : ''}${field('ملاحظات', 'note', a.note)}
+      ${boss() ? select('يُدفع من', 'source', opt('cash', 'خزينة ورشة العامل', a.fromCash ? 'cash' : 'admin') + opt('admin', 'الإدارة مباشرة (لا يُخصم من الخزينة)', a.fromCash ? 'cash' : 'admin')) : ''}
+      ${ui.id ? select('الحالة', 'cancelled', opt('0', 'مسجَّل', a.cancelled ? '1' : '0') + opt('1', 'ملغى', a.cancelled ? '1' : '0')) : ''}
+      <button class="btn block">حفظ</button><button type="button" class="link" data-act="cancelOffice">إلغاء</button></form>`;
+  }
+
   /* ---------- التقارير: كل ورشة مستقلة ---------- */
-  const REPORTS = { daily: 'الحضور اليومي', monthly: 'الحضور الشهري', absence: 'الغياب والتأخر', expenses: 'المصاريف', meals: 'وجبات العمال', wages: 'أجور العمال', advances: 'التسبيقات' };
+  const REPORTS = { daily: 'الحضور اليومي', monthly: 'الحضور الشهري', absence: 'الغياب والتأخر', expenses: 'المصاريف', meals: 'وجبات العمال', wages: 'أجور العمال', advances: 'التسبيقات', jobs: 'دفعات العمال حسب العمل' };
   function reportsView() {
     ui.report ||= 'daily'; ui.period ||= 'month'; ui.from ||= today().slice(0, 8) + '01'; ui.to ||= today(); ui.ref ||= today();
     if (!sites().some(s => s.id === ui.repSite)) ui.repSite = sites()[0]?.id ?? '';
@@ -168,8 +216,12 @@ export const office = (() => {
     }
     if (type === 'advances') {
       const team = new Set(data().workers.filter(w => w.siteId === ui.repSite).map(w => w.id));
-      const l = need('advances').filter(a => team.has(a.workerId) && !a.cancelled && a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+      const l = need('advances').filter(a => team.has(a.workerId) && a.kind !== 'job' && !a.cancelled && a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date));
       out = chips([['المجموع', money(sum(l, a => a.amount))]]) + table(['التاريخ', 'العامل', 'المبلغ', 'ملاحظات'], l.map(a => [a.date, esc(workerName(a.workerId)), money(a.amount), esc(a.note)]));
+    }
+    if (type === 'jobs') {
+      const l = need('advances').filter(a => a.kind === 'job' && a.siteId === ui.repSite && !a.cancelled && a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+      out = chips([['المجموع', money(sum(l, a => a.amount))]]) + table(['التاريخ', 'العامل', 'نوع العمل', 'المبلغ', 'ملاحظات'], l.map(a => [a.date, esc(a.workerName), esc(a.workType), money(a.amount), esc(a.note)]));
     }
     return `<div class="noprint">${head('التقارير', 'تقرير مستقل لكل ورشة')}<div class="filters">${select('التقرير', 'report', Object.entries(REPORTS).map(([k, v]) => opt(k, v, type)).join(''))}
       ${select('الورشة', 'repSite', siteOptions(ui.repSite))}${select('الفترة', 'period', opt('day', 'يوم', ui.period) + opt('week', 'أسبوع', ui.period) + opt('month', 'شهر', ui.period) + opt('custom', 'فترة مخصصة', ui.period))}
@@ -178,7 +230,7 @@ export const office = (() => {
   }
 
   /* ---------- سجل العمليات ---------- */
-  const LABELS = { name: 'الاسم', source: 'مصدر الأموال', status: 'الحالة', amount: 'المبلغ', count: 'العدد', total: 'المجموع', desc: 'الوصف', type: 'النوع', price: 'السعر', note: 'ملاحظة', siteId: 'الورشة', workerName: 'العامل', date: 'التاريخ', active: 'نشط', code: 'الرمز', location: 'الموقع', supervisorIds: 'المسؤولون', phone: 'الهاتف', role: 'الدور', cancelled: 'ملغى' };
+  const LABELS = { name: 'الاسم', source: 'مصدر الأموال', status: 'الحالة', amount: 'المبلغ', count: 'العدد', total: 'المجموع', desc: 'الوصف', type: 'النوع', workType: 'نوع العمل', price: 'السعر', note: 'ملاحظة', siteId: 'الورشة', workerName: 'العامل', date: 'التاريخ', active: 'نشط', code: 'الرمز', location: 'الموقع', supervisorIds: 'المسؤولون', phone: 'الهاتف', role: 'الدور', cancelled: 'ملغى' };
   const values = o => !o ? '' : Object.entries(LABELS).filter(([k]) => o[k] !== undefined && o[k] !== '').map(([k, l]) =>
     `${l}: ${esc(k === 'cancelled' ? (o[k] ? 'نعم' : 'لا') : k === 'siteId' ? siteName(o[k]) : k === 'supervisorIds' ? o[k].map(userName).join('، ') : k === 'status' ? STATUS[o[k]] ?? { active: 'نشطة', stopped: 'متوقفة', done: 'مكتملة' }[o[k]] ?? o[k] : o[k])}`).join(' · ');
   const when = l => l.at?.toDate ? l.at.toDate().toLocaleString('ar-DZ', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Algiers' }) : '';
@@ -197,14 +249,19 @@ export const office = (() => {
       ui.edit = 'advance'; ui.id = id ?? ''; ui.back = false;
       ui.record = id ? need('advances').find(a => a.id === id) : null; ctx.draw(true);
     }
+    if (act === 'newJob' || act === 'editJob') {
+      ui.edit = 'job'; ui.id = id ?? ''; ui.back = false;
+      ui.record = id ? need('advances').find(a => a.id === id) : null; ctx.draw(true);
+    }
     if (act === 'cancelOffice') finish();
   }
   function change(el) {
-    if (el.closest('form') || !el.value && !['dashSite', 'paySite'].includes(el.name)) return;
-    if (['dashSite', 'dashDate', 'paySite', 'month', 'report', 'repSite', 'period', 'ref', 'from', 'to'].includes(el.name)) { ui[el.name] = el.value; ctx.draw(true); }
+    if (el.closest('form') || !el.value && !['dashSite', 'paySite', 'jobSite'].includes(el.name)) return;
+    if (['dashSite', 'dashDate', 'paySite', 'jobSite', 'month', 'report', 'repSite', 'period', 'ref', 'from', 'to'].includes(el.name)) { ui[el.name] = el.value; ctx.draw(true); }
   }
   async function submit(form, d) {
-    if (form.id !== 'advanceForm') return;
+    if (form.id !== 'advanceForm' && form.id !== 'jobForm') return;
+    const job = form.id === 'jobForm';
     if (!navigator.onLine) return ctx.toast('لا يوجد اتصال بالإنترنت، لم يُحفظ شيء');
     if (d.cancelled === '1' && !confirm('إلغاء العملية؟ ستختفي من القوائم وتبقى في سجل العمليات فقط.')) return;
     const old = ui.id ? ui.record : null;
@@ -212,17 +269,18 @@ export const office = (() => {
     const siteId = old?.siteId || worker?.siteId || '';
     const fromCash = !!siteId && (!boss() || d.source === 'cash');
     const date = d.date ?? today();
-    if (!boss() && !confirm(`تسبيق ${d.amount} دج للعامل «${worker?.name}» من خزينة الورشة؟`)) return;
+    if (!boss() && !confirm(`${job ? 'دفعة' : 'تسبيق'} ${d.amount} دج للعامل «${worker?.name}» من خزينة الورشة؟`)) return;
     const row = { workerId: d.workerId, workerName: worker?.name ?? '', siteId, fromCash, amount: Number(d.amount), date, month: date.slice(0, 7),
-      day: fb.dayOf(date), note: d.note.trim(), cancelled: d.cancelled === '1',
+      day: fb.dayOf(date), note: d.note.trim(), cancelled: d.cancelled === '1', ...(job ? { kind: 'job', workType: d.workType } : {}),
       ...(old ? { editedBy: me.id, editedByName: me.name, editedAt: fb.stamp() } : { by: me.id, byName: me.name, at: fb.stamp() }) };
     await fb.save([{ path: ['advances', ui.id || fb.newId('advances')], data: row,
-      before: old ? { amount: old.amount, date: old.date, note: old.note, cancelled: !!old.cancelled } : null }], row.cancelled ? 'إلغاء تسبيق' : old ? 'تعديل تسبيق' : 'تسجيل تسبيق');
+      before: old ? { amount: old.amount, date: old.date, note: old.note, cancelled: !!old.cancelled, ...(job ? { workType: old.workType } : {}) } : null }],
+    `${row.cancelled ? 'إلغاء' : old ? 'تعديل' : 'تسجيل'} ${job ? 'دفعة حسب العمل' : 'تسبيق'}`);
     ctx.toast('تم الحفظ'); finish();
   }
   const editing = () => !!ui.edit;
   const leave = () => { ui.edit = null; };
-  const pick = id => { ui.paySite = ui.dashSite = ui.repSite = id; };
+  const pick = id => { ui.jobSite = ui.paySite = ui.dashSite = ui.repSite = id; };
 
-  return { start, stop, dashboardView, payrollView, reportsView, logView, click, change, submit, editing, leave, pick, openAdvance, newAdvance };
+  return { start, stop, dashboardView, jobsView, payrollView, reportsView, logView, click, change, submit, editing, leave, pick, openAdvance, newAdvance };
 })();

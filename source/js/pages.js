@@ -19,6 +19,7 @@ export const pages = {
     <div class="cols"><section><h2>المصاريف خلال آخر 7 أيام</h2>${empty('chart', 'لا توجد مصاريف بعد', 'يظهر المنحنى بعد أول تسجيل')}</section>
     <section><h2>أحدث التسجيلات</h2>${empty('log', 'لا توجد تسجيلات بعد', 'تظهر هنا فور حفظها')}</section></div>`,
   sites: () => head('الورشات', 'إدارة ورشات البناء والأشغال', 'ورشة جديدة', 3) + empty('site', 'لا توجد ورشات', 'أضف أول ورشة لتبدأ'),
+  jobs: () => '',
   workers: () => head('العمال', 'ملف واحد لكل عامل', 'عامل جديد', 3) + filters(siteSelect(),
     '<label class="field">بحث<input type="search" placeholder="الاسم واللقب"></label>') + empty('users', 'لا يوجد عمال', 'أضف العمال وعيّن لكل منهم ورشة'),
   attendance: () => head('الحضور اليومي', 'تسجيل سريع بنقرة لكل عامل') + filters(siteSelect(), date()) +
